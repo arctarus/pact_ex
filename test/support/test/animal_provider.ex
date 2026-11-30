@@ -5,9 +5,9 @@ defmodule PactEx.Test.AnimalProvider do
   provider states fill. Test support only.
   """
 
-  alias PactEx.Test.AnimalInteractions
+  alias PactEx.Test.{AnimalInteractions, PlugProvider}
 
-  @type t :: %{port: pos_integer(), store: pid(), server: pid()}
+  @type t :: PlugProvider.t()
 
   defmodule Router do
     @moduledoc false
@@ -59,36 +59,11 @@ defmodule PactEx.Test.AnimalProvider do
 
   @doc "Starts the provider on a free port of 127.0.0.1, with an empty store."
   @spec start() :: {:ok, t()} | {:error, term()}
-  def start do
-    with {:ok, store} <- Agent.start_link(fn -> %{} end),
-         {:ok, server} <-
-           Bandit.start_link(
-             plug: {Router, %{store: store}},
-             ip: {127, 0, 0, 1},
-             port: 0,
-             startup_log: false
-           ),
-         {:ok, {_ip, port}} <- ThousandIsland.listener_info(server) do
-      {:ok, %{port: port, store: store, server: server}}
-    else
-      :error -> {:error, :no_listener}
-      {:error, _reason} = error -> error
-    end
-  end
+  def start, do: PlugProvider.start(Router)
 
   @doc "Stops the provider. It is fine if it already stopped with its test."
   @spec stop(t()) :: :ok
-  def stop(%{server: server, store: store}) do
-    for pid <- [server, store] do
-      try do
-        GenServer.stop(pid)
-      catch
-        :exit, _already_stopped -> :ok
-      end
-    end
-
-    :ok
-  end
+  defdelegate stop(provider), to: PlugProvider
 
   @doc "Puts `animal` in the store, by its name."
   @spec put(t(), map()) :: :ok

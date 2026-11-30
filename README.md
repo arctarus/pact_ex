@@ -299,6 +299,45 @@ Matchers nest:
 }
 ```
 
+## GraphQL
+
+GraphQL needs no plugin. A GraphQL request is an HTTP `POST` with the query,
+the variables and the operation name in a JSON body, so a GraphQL contract is
+an HTTP interaction. `PactEx.GraphQL.with_request/3` builds the request, and the
+response is a plain `PactEx.HTTP.will_respond_with/3`:
+
+```elixir
+import PactEx.Matchers
+
+interaction =
+  PactEx.HTTP.interaction("a query for hero 1")
+  |> PactEx.HTTP.given("a hero with id 1 exists")
+  |> PactEx.GraphQL.with_request(
+    "query Hero($id: ID!) { hero(id: $id) { id name } }",
+    variables: %{"id" => like("1")},
+    operation_name: "Hero"
+  )
+  |> PactEx.HTTP.will_respond_with(200,
+    body: %{"data" => %{"hero" => %{"id" => like("1"), "name" => like("Luke")}}}
+  )
+```
+
+Options: `:path` (default `"/graphql"`), `:variables`, `:operation_name` and
+`:headers`. Variables can hold matchers.
+
+The query is matched by GraphQL tokens, not as an exact string, so your client
+can format its query in another way. Whitespace and commas are optional around
+punctuation, and at least one is needed between two names: the contract above
+matches `query Hero( $id:ID! ){hero(id: $id){id, name}}` split across several
+lines, but not `query Hero($id: ID!) { hero(id: $id) { idname } }`. A query with another field, or with the
+fields in another order, does not match. Strings in the query must be written
+the same way. `PactEx.GraphQL.query/1` returns that matcher, if you build the
+body yourself.
+
+The provider side is an ordinary HTTP verification (see
+[Verifying a provider](#verifying-a-provider)): the verifier sends the query
+from the contract to your GraphQL endpoint and checks the response.
+
 ## Async messages
 
 An asynchronous message is an event, such as a message on a queue. The consumer

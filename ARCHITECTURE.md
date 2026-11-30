@@ -55,6 +55,7 @@ PactEx covers consumer tests (HTTP, asynchronous and synchronous messages, Pact 
 
 - **`PactEx.new/3`** (`lib/pact_ex.ex`, `lib/pact_ex/pact.ex`): builds a `%PactEx.Pact{consumer, provider, spec, pact_dir}`. Defaults: spec `:v4`, `pact_dir` `"pacts"`. It is a plain struct; nothing native happens yet.
 - **`PactEx.HTTP`** (`lib/pact_ex/http.ex`, `lib/pact_ex/http/*.ex`): pure builders that return immutable structs (`Interaction`, `Request`, `Response`): `interaction/1`, `given/2,3`, `with_request/4`, `will_respond_with/3`. They validate their input (guards and `Keyword.validate!/2`) and normalise `headers:` and `query:` given as maps, keyword lists or tuple lists. Atom header names are written the way Req writes them (`:x_request_id` becomes `x-request-id`).
+- **`PactEx.GraphQL`** (`lib/pact_ex/graphql.ex`): builds a GraphQL request (`POST` with `query`, `variables` and `operationName` in a JSON body) on top of `PactEx.HTTP.with_request/4`. `query/1` turns the query into an anchored regex over its GraphQL tokens, so formatting does not matter. The regex is escaped for Rust's `regex` crate, which pact_matching uses with a partial match.
 - **`PactEx.Matchers`** (`lib/pact_ex/matchers.ex`): functions that return pact_ffi "integration JSON" maps (`%{"pact:matcher:type" => ...}`). Each example satisfies its own rule (for example, `each_like/2` repeats the example `min` times).
 
 ### 2. Consumer Layer

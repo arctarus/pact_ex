@@ -1,0 +1,89 @@
+# Features
+
+What pact_ex supports, compared with the Pact specification (V1–V4) and with pact_ffi 0.5.12.
+
+Every matcher and generator can also be written by hand in the pact_ffi integration JSON format
+(`%{"pact:matcher:type" => ...}` or a `matching(...)` string). A missing helper therefore means extra typing,
+not a missing feature, unless the item says otherwise.
+
+## Implemented
+
+### Pact
+- Specification versions V2, V3 and V4 (`PactEx.new/3`, `:spec`).
+- Pact file written to `:pact_dir`, merged with an existing file or overwritten.
+- Plugins (`PactEx.Pact.using_plugin/3`), installed automatically when the test runs.
+- pact_ffi logging to stdout, stderr or a file (`PactEx.Log.init/1`).
+
+### HTTP consumer
+- Mock server on a chosen host and port.
+- Request method, path (string or matcher), query parameters and headers (repeated values, matchers).
+- Bodies: JSON, XML, form URL-encoded, plain text and binary.
+- Plugin contents in a body (for example protobuf over HTTP).
+- Provider states, several per interaction, with parameters.
+- Mismatch report when the test fails (`PactEx.MismatchError`).
+
+### GraphQL
+- Request builder (`PactEx.GraphQL.with_request/3`) and a query matcher that ignores formatting
+  (`PactEx.GraphQL.query/1`). No plugin needed: GraphQL is plain HTTP.
+- Covered by consumer tests and by a provider verification against an Absinthe server.
+
+### Messages
+- Asynchronous messages with contents, metadata and provider states.
+- Synchronous messages (request and responses), including plugin transports such as gRPC.
+
+### Plugins
+- protobuf (0.8.x): protobuf bodies over HTTP, protobuf messages, and gRPC on the consumer and provider sides.
+  Covered by acceptance tests.
+
+### Matchers (`PactEx.Matchers`)
+- `like` (type), `each_like` (min type), `regex`, `each_key`, `integer`, `decimal`, `boolean`, `datetime`,
+  `include`.
+
+### Provider verifier
+- Pact sources: files, directories, URLs and a Pact Broker.
+- Broker: consumer version selectors, consumer version tags, pending pacts, WIP pacts, token or basic auth.
+- Verification results published with provider version, branch, tags and build URL.
+- Provider states through a callback (`:state_handler`) or a state change URL, with teardown.
+- Message providers per description, plus a fallback.
+- Extra provider transports (for example gRPC through a plugin).
+- Filters by description, provider state, interactions without a state, and consumers.
+- Custom headers, request timeout, disabling TLS certificate checks.
+- Fail when no pacts are found (`no_pacts_is_error`).
+
+## Not implemented
+
+### Specification
+- Generators (V3/V4): no helpers. Most useful: `from_provider_state`, `mock_server_url`, date, time,
+  datetime, uuid and random values. Raw `"pact:generator:type"` maps have not been tested.
+- Matcher helpers (the rule works as a raw map): `number`, `equality`, `null`, `date`, `time`, `content_type`,
+  `values`, `each_value`, `array_contains` (V4), `not_empty` (V4), `semver` (V4).
+- `each_like` has no `:max` (no `max_type` or `min_max_type`).
+- Several rules combined on one path (`combine: AND/OR`): no helper, untested as a raw map.
+- Status code matcher (V4): the response status accepts only an integer, so "any 2xx" cannot be expressed.
+- V4 interaction attributes: `pending`, `key`, comments and test name.
+- Multipart bodies.
+- HTTP, message and sync-message interactions in one V4 pact file: should work through the file merge, untested.
+
+### Plugins
+The plugin support is generic, so these plugins should load like protobuf. No test proves it yet.
+- csv (0.1.x): CSV contents. Uses plugin interface v2, which no pact_ex test exercises.
+- avro (0.1.x): Avro contents. Needs a JVM (11 or later).
+- mcp (0.2.x): Model Context Protocol.
+
+### Consumer and mock server
+- TLS mock server (the transport is always `http`).
+- Pact metadata in the pact file (`pactffi_with_pact_metadata`).
+- Mock server logs for debugging (`pactffi_mock_server_logs`).
+
+### Provider verifier
+- Sending the provider state as query parameters instead of a body (always sent as a body).
+- Following redirects (`pactffi_verifier_set_follow_redirects`).
+- Verifier logs (`pactffi_verifier_logs`).
+- Request filter to change each request before it reaches the provider. pact_ffi has no hook for it, so only
+  `custom_headers` is possible.
+
+### Broker workflow
+- Publishing consumer pacts to a broker.
+- `can-i-deploy`, `record-deployment` and `record-release`.
+
+These are not in pact_ffi. Other Pact libraries use the `pact-broker` CLI for them.

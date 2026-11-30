@@ -5,7 +5,7 @@ through a precompiled NIF. It writes consumer pacts and verifies providers.
 
 Sub-rules, read the one that matches the task:
 
-- `pact_ex:consumer`: HTTP consumer tests, bodies, query, headers.
+- `pact_ex:consumer`: HTTP consumer tests, bodies, query, headers, GraphQL.
 - `pact_ex:messages`: async and sync message tests.
 - `pact_ex:plugins`: protobuf, gRPC and other Pact plugins.
 - `pact_ex:verifier`: verifying a provider.
