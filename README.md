@@ -328,8 +328,8 @@ Options: `:path` (default `"/graphql"`), `:variables`, `:operation_name` and
 The query is matched by GraphQL tokens, not as an exact string, so your client
 can format its query in another way. Whitespace and commas are optional around
 punctuation, and at least one is needed between two names: the contract above
-matches `query Hero( $id: ID! ) { hero(id: $id) { id, name } }` across several
-lines, but not `{ hero { idname } }`. A query with another field, or with the
+matches `query Hero( $id:ID! ){hero(id: $id){id, name}}` split across several
+lines, but not `query Hero($id: ID!) { hero(id: $id) { idname } }`. A query with another field, or with the
 fields in another order, does not match. Strings in the query must be written
 the same way. `PactEx.GraphQL.query/1` returns that matcher, if you build the
 body yourself.
