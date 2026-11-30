@@ -125,3 +125,26 @@ PactEx.HTTP.will_respond_with(interaction, 200,
   that starts like JSON (`{"a`, `[`, `"`, `true`, `null`, digits: `1=a&2=b` and
   `null_flag=1` count) is read as a JSON description and returns an error if it
   is not a valid one. Do not start a raw form body with a digit or a keyword.
+
+## GraphQL
+
+GraphQL needs no plugin: build the request with `PactEx.GraphQL.with_request/3`
+and the response with `PactEx.HTTP.will_respond_with/3`.
+
+```elixir
+PactEx.HTTP.interaction("a query for hero 1")
+|> PactEx.HTTP.given("a hero with id 1 exists")
+|> PactEx.GraphQL.with_request("query Hero($id: ID!) { hero(id: $id) { id name } }",
+  variables: %{"id" => like("1")},
+  operation_name: "Hero"
+)
+|> PactEx.HTTP.will_respond_with(200, body: %{"data" => %{"hero" => %{"id" => like("1")}}})
+```
+
+- Options: `:path` (default `"/graphql"`), `:variables` (a map, values can be
+  matchers), `:operation_name`, `:headers`.
+- The query is matched by GraphQL tokens: whitespace and commas between tokens
+  may differ. Field order, fields and strings must be the same.
+- Do not write the `"query"` body by hand with an exact string: a reformatted
+  client query would no longer match. Use `PactEx.GraphQL.query/1` if you build
+  the body yourself.

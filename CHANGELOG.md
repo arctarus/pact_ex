@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- GraphQL: `PactEx.GraphQL.with_request/3` builds a GraphQL request, and
+  `PactEx.GraphQL.query/1` matches a query by its GraphQL tokens, so a client
+  can reformat the query without breaking the contract. GraphQL needs no
+  plugin: the provider side is an ordinary HTTP verification.
+
 ## 0.3.1 - 2026-11-27
 
 - Usage rules for AI agents. The package ships `usage-rules.md` and four

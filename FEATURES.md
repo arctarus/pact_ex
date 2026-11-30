@@ -22,6 +22,11 @@ not a missing feature, unless the item says otherwise.
 - Provider states, several per interaction, with parameters.
 - Mismatch report when the test fails (`PactEx.MismatchError`).
 
+### GraphQL
+- Request builder (`PactEx.GraphQL.with_request/3`) and a query matcher that ignores formatting
+  (`PactEx.GraphQL.query/1`). No plugin needed: GraphQL is plain HTTP.
+- Covered by consumer tests and by a provider verification against an Absinthe server.
+
 ### Messages
 - Asynchronous messages with contents, metadata and provider states.
 - Synchronous messages (request and responses), including plugin transports such as gRPC.
@@ -64,8 +69,6 @@ The plugin support is generic, so these plugins should load like protobuf. No te
 - csv (0.1.x): CSV contents. Uses plugin interface v2, which no pact_ex test exercises.
 - avro (0.1.x): Avro contents. Needs a JVM (11 or later).
 - mcp (0.2.x): Model Context Protocol.
-
-GraphQL has no plugin: it is tested as plain HTTP. pact_ex has no test or builder for it yet (see `TODO.md`).
 
 ### Consumer and mock server
 - TLS mock server (the transport is always `http`).
