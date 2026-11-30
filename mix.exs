@@ -66,6 +66,7 @@ defmodule PactEx.MixProject do
       {:grpc, "~> 1.0", only: :test},
       {:grpc_server, "~> 1.0", only: :test},
       {:protobuf, "~> 0.17", only: :test},
+      {:absinthe, "~> 1.7", only: :test},
       {:mint, "~> 1.9", only: [:dev, :test]},
       {:ex_doc, ">= 0.0.0", only: :dev, runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
