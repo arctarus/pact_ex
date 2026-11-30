@@ -48,9 +48,31 @@ defmodule PactEx.MatchersTest do
       end
     end
 
+    test "adds a maximum" do
+      assert each_like("x", min: 2, max: 4) == %{
+               "pact:matcher:type" => "type",
+               "value" => ["x", "x"],
+               "min" => 2,
+               "max" => 4
+             }
+
+      assert each_like("x", max: 1)["max"] == 1
+      refute Map.has_key?(each_like("x", min: 2), "max")
+    end
+
+    test "rejects a max that is not a positive integer or is below min" do
+      for max <- [0, -1, 1.5, "2", :two] do
+        assert_raise ArgumentError, ~r/:max/, fn -> each_like("x", max: bad(max)) end
+      end
+
+      assert_raise ArgumentError, ~r/at least :min \(3\)/, fn ->
+        each_like("x", min: 3, max: 2)
+      end
+    end
+
     test "rejects unknown options" do
-      assert_raise ArgumentError, ~r/unknown keys \[:max\]/, fn ->
-        each_like("x", max: 3)
+      assert_raise ArgumentError, ~r/unknown keys \[:other\]/, fn ->
+        each_like("x", other: 3)
       end
     end
 
@@ -163,6 +185,125 @@ defmodule PactEx.MatchersTest do
     end
   end
 
+  describe "number/1" do
+    test "builds a number matcher from an integer or a float" do
+      assert number(1) == %{"pact:matcher:type" => "number", "value" => 1}
+      assert number(1.5)["value"] == 1.5
+    end
+
+    test "rejects a non-number" do
+      for value <- ["1", nil, :one] do
+        assert_raise FunctionClauseError, fn -> number(bad(value)) end
+      end
+    end
+  end
+
+  describe "equality/1 and null/0" do
+    test "build their matchers" do
+      assert equality("a") == %{"pact:matcher:type" => "equality", "value" => "a"}
+      assert equality(nil)["value"] == nil
+      assert null() == %{"pact:matcher:type" => "null", "value" => nil}
+    end
+  end
+
+  describe "date/2 and time/2" do
+    test "build their matchers" do
+      assert date("2026-10-22", "yyyy-MM-dd") ==
+               %{"pact:matcher:type" => "date", "value" => "2026-10-22", "format" => "yyyy-MM-dd"}
+
+      assert time("10:30:00", "HH:mm:ss") ==
+               %{"pact:matcher:type" => "time", "value" => "10:30:00", "format" => "HH:mm:ss"}
+    end
+
+    test "reject a non-binary value or format" do
+      for fun <- [&date/2, &time/2] do
+        assert_raise FunctionClauseError, fn -> fun.(bad(1), "yyyy") end
+        assert_raise FunctionClauseError, fn -> fun.("2026", bad(:yyyy)) end
+      end
+    end
+  end
+
+  describe "values/1" do
+    test "builds a values matcher" do
+      assert values(%{"a" => 1}) == %{"pact:matcher:type" => "values", "value" => %{"a" => 1}}
+    end
+
+    test "rejects a non-map" do
+      for value <- [[a: 1], "a", nil] do
+        assert_raise FunctionClauseError, fn -> values(bad(value)) end
+      end
+    end
+  end
+
+  describe "each_value/2" do
+    test "takes one matcher or a list of them" do
+      assert each_value(%{"a" => "x"}, include("x")) == %{
+               "pact:matcher:type" => "eachValue",
+               "value" => %{"a" => "x"},
+               "rules" => [%{"pact:matcher:type" => "include", "value" => "x"}]
+             }
+
+      assert each_value(%{"a" => 1}, [integer(1), number(1)])["rules"] == [integer(1), number(1)]
+    end
+
+    test "rejects rules that are not matchers" do
+      for rules <- [[], "x", [1], [%{"a" => 1}], nil] do
+        assert_raise ArgumentError, ~r/matcher or a non-empty list/, fn ->
+          each_value(%{"a" => 1}, bad(rules))
+        end
+      end
+    end
+
+    test "rejects a non-map value" do
+      assert_raise FunctionClauseError, fn -> each_value(bad([1]), integer(1)) end
+    end
+  end
+
+  describe "array_contains/1" do
+    test "keeps the variants as they are" do
+      variants = [%{"id" => integer(1)}, "b"]
+
+      assert array_contains(variants) ==
+               %{"pact:matcher:type" => "arrayContains", "variants" => variants}
+    end
+
+    test "rejects anything but a non-empty list" do
+      for value <- [[], "a", nil, %{}] do
+        assert_raise FunctionClauseError, fn -> array_contains(bad(value)) end
+      end
+    end
+  end
+
+  describe "not_empty/1" do
+    test "builds a notEmpty matcher" do
+      assert not_empty("a") == %{"pact:matcher:type" => "notEmpty", "value" => "a"}
+      assert not_empty([1])["value"] == [1]
+      assert not_empty(0)["value"] == 0
+      assert not_empty(false)["value"] == false
+    end
+
+    test "rejects an empty example, which would fail its own rule" do
+      for value <- [nil, "", [], %{}] do
+        assert_raise ArgumentError, ~r/must not be empty/, fn -> not_empty(bad(value)) end
+      end
+    end
+  end
+
+  describe "semver/1" do
+    test "builds a semver matcher" do
+      assert semver("1.2.3") == %{"pact:matcher:type" => "semver", "value" => "1.2.3"}
+      assert semver("2.0.0-rc.1+build.5")["value"] == "2.0.0-rc.1+build.5"
+    end
+
+    test "rejects a string that is not a semantic version" do
+      for value <- ["1.2", "v1.2.3", "", "latest"] do
+        assert_raise ArgumentError, ~r/semantic version/, fn -> semver(bad(value)) end
+      end
+
+      assert_raise FunctionClauseError, fn -> semver(bad(1)) end
+    end
+  end
+
   describe "nesting" do
     test "matchers nest inside matchers" do
       assert like(%{"a" => integer(1)}) == %{
@@ -192,7 +333,18 @@ defmodule PactEx.MatchersTest do
           "tags" => each_like(like("x"), min: 2),
           "created" => datetime("2026-10-22", "yyyy-MM-dd"),
           "email" => include("@"),
-          "attrs" => each_key(%{"happy" => true}, "(happy|ferocious)")
+          "attrs" => each_key(%{"happy" => true}, "(happy|ferocious)"),
+          "n" => number(1),
+          "state" => equality("on"),
+          "gone" => null(),
+          "day" => date("2026-10-22", "yyyy-MM-dd"),
+          "at" => time("10:30:00", "HH:mm:ss"),
+          "any" => values(%{"a" => 1}),
+          "scores" => each_value(%{"a" => 1}, [integer(1), number(1)]),
+          "items" => array_contains([%{"id" => integer(1)}, "b"]),
+          "name2" => not_empty("Ada"),
+          "version" => semver("1.2.3"),
+          "capped" => each_like("x", min: 1, max: 3)
         })
 
       assert body |> JSON.encode!() |> JSON.decode!() == body
