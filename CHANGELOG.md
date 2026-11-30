@@ -8,6 +8,10 @@
   `from_regex/2`, `current_date/3`, `current_time/3`, `current_datetime/3`,
   `mock_server_url/2` and `with_generator/3` for any other type. They work in
   bodies, paths, query values and headers. A V2 pact does not record them.
+- Matcher helpers in `PactEx.Matchers`: `number/1`, `equality/1`, `null/0`,
+  `date/2`, `time/2`, `values/1`, `each_value/2` and, for V4 pacts,
+  `array_contains/1`, `not_empty/1` and `semver/1`. `each_like/2` takes
+  `:max`.
 - GraphQL: `PactEx.GraphQL.with_request/3` builds a GraphQL request, and
   `PactEx.GraphQL.query/1` matches a query by its GraphQL tokens, so a client
   can reformat the query without breaking the contract. GraphQL needs no

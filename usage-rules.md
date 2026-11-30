@@ -22,7 +22,10 @@ Sub-rules, read the one that matches the task:
   Do not hand-roll `start_mock_server/3` unless you need the control.
 - Put matchers (`import PactEx.Matchers`) where a plain value goes: `like/1`,
   `each_like/2`, `regex/2`, `each_key/2`, `integer/1`, `decimal/1`, `boolean/1`,
-  `datetime/2`, `include/1`. `decimal/1` needs a float: write `2.0`, not `2`.
+  `datetime/2`, `include/1`, `number/1`, `equality/1`, `null/0`, `date/2`, `time/2`,
+  `values/1`, `each_value/2`, and the V4 ones `array_contains/1`, `not_empty/1`,
+  `semver/1`. `decimal/1` needs a float: write `2.0`, not `2`. `values/1` needs every
+  value equal to the example: use `each_value/2` for a type or a pattern.
 - Put generators (`import PactEx.Generators`) in the same places when a value changes on
   each call. To avoid fixed ids in the contract, use
   `from_provider_state("/users/${id}", "/users/42")` and return `{:ok, %{"id" => id}}`
