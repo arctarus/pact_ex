@@ -23,7 +23,9 @@ defmodule PactEx.Verifier do
   (only with `state_change_teardown: true`). It returns:
 
     * `:ok`, to set the state up;
-    * `{:ok, map}`, whose values the verifier can use in the request;
+    * `{:ok, map}`, whose values the verifier puts in the request and in the
+      expected response where the pact has a `PactEx.Generators.from_provider_state/3`
+      expression;
     * `{:error, reason}`, or it raises, to fail the interaction.
 
   An interaction without a state does not call the handler: the verifier sends
