@@ -16,7 +16,8 @@ defmodule PactEx.Matchers do
         "tags" => each_like(like("admin"), min: 1)
       }
 
-  Matchers nest, and the results are plain maps that encode to JSON.
+  Matchers nest, and the results are plain maps that encode to JSON. For values
+  that change on each call, see `PactEx.Generators`.
   """
 
   @type t :: %{required(String.t()) => term()}

@@ -23,6 +23,10 @@ Sub-rules, read the one that matches the task:
 - Put matchers (`import PactEx.Matchers`) where a plain value goes: `like/1`,
   `each_like/2`, `regex/2`, `each_key/2`, `integer/1`, `decimal/1`, `boolean/1`,
   `datetime/2`, `include/1`. `decimal/1` needs a float: write `2.0`, not `2`.
+- Put generators (`import PactEx.Generators`) in the same places when a value changes on
+  each call. To avoid fixed ids in the contract, use
+  `from_provider_state("/users/${id}", "/users/42")` and return `{:ok, %{"id" => id}}`
+  from the provider `:state_handler`. Generators need a V3 or V4 pact.
 - `run/4` returns `:ok`, `{:error, %PactEx.MismatchError{}}` or
   `{:error, %PactEx.Error{}}`. Match on `:ok` in tests. Nothing is written to the
   pact file unless everything matched.

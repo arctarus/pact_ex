@@ -39,6 +39,14 @@ not a missing feature, unless the item says otherwise.
 - `like` (type), `each_like` (min type), `regex`, `each_key`, `integer`, `decimal`, `boolean`, `datetime`,
   `include`.
 
+### Generators (`PactEx.Generators`)
+- `from_provider_state` (with `:data_type`), `mock_server_url`, `uuid` (all four formats), `random_int`,
+  `random_decimal`, `random_hex`, `random_string`, `random_boolean`, `from_regex`, `current_date`,
+  `current_time` and `current_datetime` (with `:expression`). `with_generator/3` adds any other generator type.
+- Work in a body, path, query value and header. Covered by consumer tests and by a provider verification that
+  takes the ids from the state handler.
+- V2 pacts have no generators: the mock server generates, but the pact file does not record them.
+
 ### Provider verifier
 - Pact sources: files, directories, URLs and a Pact Broker.
 - Broker: consumer version selectors, consumer version tags, pending pacts, WIP pacts, token or basic auth.
@@ -53,8 +61,6 @@ not a missing feature, unless the item says otherwise.
 ## Not implemented
 
 ### Specification
-- Generators (V3/V4): no helpers. Most useful: `from_provider_state`, `mock_server_url`, date, time,
-  datetime, uuid and random values. Raw `"pact:generator:type"` maps have not been tested.
 - Matcher helpers (the rule works as a raw map): `number`, `equality`, `null`, `date`, `time`, `content_type`,
   `values`, `each_value`, `array_contains` (V4), `not_empty` (V4), `semver` (V4).
 - `each_like` has no `:max` (no `max_type` or `min_max_type`).

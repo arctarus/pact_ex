@@ -299,6 +299,37 @@ Matchers nest:
 }
 ```
 
+## Generators
+
+A generator makes a new value each time, instead of repeating the example.
+`import PactEx.Generators` and use it like a matcher. Each function holds a
+matcher too, so the contract accepts any value of that kind.
+
+| Function | Generates |
+|---|---|
+| `from_provider_state(expression, example, data_type: t)` | A value the provider state sets, e.g. `"/users/${id}"`. Only the verifier uses it. |
+| `uuid(format: f)` | A UUID: `:lower_case_hyphenated` (default), `:upper_case_hyphenated`, `:simple`, `:urn`. |
+| `random_int(min, max)`, `random_decimal(digits)`, `random_boolean()` | A random number or boolean. |
+| `random_hex(digits)`, `random_string(size)`, `from_regex(example, pattern)` | A random string. |
+| `current_date/2`, `current_time/2`, `current_datetime/2` | The current date or time in a Java format. `expression: "+ 1 day"` moves it. |
+| `mock_server_url(example, pattern)` | A URL on the address of the mock server. Only the mock server uses it. |
+| `with_generator(matcher, type, attrs)` | Any other generator type. |
+
+The main use is `from_provider_state/3`. The consumer test writes a fixed id,
+the provider creates its own data, and the state handler returns the real id:
+
+```elixir
+# consumer
+HTTP.with_request(interaction, :get, from_provider_state("/users/${id}", "/users/42"))
+
+# provider
+state_handler: fn "a user exists", _params, :setup ->
+  {:ok, %{"id" => MyApp.Users.create!().id}}
+end
+```
+
+Use a V3 or V4 pact: a V2 pact file does not record generators.
+
 ## GraphQL
 
 GraphQL needs no plugin. A GraphQL request is an HTTP `POST` with the query,

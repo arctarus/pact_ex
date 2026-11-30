@@ -21,7 +21,8 @@ PactEx.Verifier.verify(
 
 - `:state_handler` is a function of arity 3: state, params, action. The action is
   `:setup`, or `:teardown` with `state_change_teardown: true`. Return `:ok`,
-  `{:ok, map}` or `{:error, reason}`.
+  `{:ok, map}` or `{:error, reason}`. The map feeds the `PactEx.Generators.from_provider_state/3`
+  expressions of the pact (`"${id}"`). Without a value there, the verifier sends the example.
 - Or give `:state_change_url` to call an endpoint of your own. Giving both is an
   error.
 - The handler runs in a small web server on `127.0.0.1`, **not** in the process
