@@ -83,6 +83,14 @@ The plugin support is generic, so these plugins should load like protobuf. No te
 - Pact metadata in the pact file (`pactffi_with_pact_metadata`).
 - Mock server logs for debugging (`pactffi_mock_server_logs`).
 
+### Generators
+- A V2 pact drops generators without a warning (pact_ffi does it). pact_ex does not reject them.
+- `mock_server_url` is not tested in a provider verification. It only runs in the mock server.
+- The `:expression` option and the date and time formats of `current_*` are tested against the mock server
+  only, not against the verifier.
+- The error for a missing `from_provider_state` value is a plain status or body mismatch: it does not say that
+  the state handler returned no value.
+
 ### Provider verifier
 - Sending the provider state as query parameters instead of a body (always sent as a body).
 - Following redirects (`pactffi_verifier_set_follow_redirects`).
