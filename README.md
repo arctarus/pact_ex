@@ -279,7 +279,7 @@ and the example value is what it returns to your code.
 | Function | Matches | Notes |
 |---|---|---|
 | `like(value)` | Any value of the same type | |
-| `each_like(value, min: n)` | A list whose elements look like `value` | At least `n` elements, default `1`. The example list repeats `value` `n` times. |
+| `each_like(value, min: n, max: m)` | A list whose elements look like `value` | At least `n` elements (default `1`), at most `m` (default no limit). The example list repeats `value` `n` times. |
 | `regex(value, pattern)` | A string matching `pattern` | `value` is the example. |
 | `each_key(map, pattern)` | A map whose keys match `pattern` | |
 | `integer(value)` | Any integer | |
@@ -287,6 +287,18 @@ and the example value is what it returns to your code.
 | `boolean(value)` | `true` or `false` | |
 | `datetime(value, format)` | A date or time string in a Java `DateTimeFormatter` format | e.g. `"yyyy-MM-dd"`. |
 | `include(substring)` | A string containing `substring` | |
+| `number(value)` | Any number, integer or decimal | |
+| `equality(value)` | Only a value equal to `value` | Use it inside `like/1` to fix one field. |
+| `null()` | `null` | |
+| `date(value, format)`, `time(value, format)` | A date or a time string in a Java `DateTimeFormatter` format | e.g. `"yyyy-MM-dd"`, `"HH:mm:ss"`. |
+| `values(map)` | A map with any keys | Each value must equal the example value. |
+| `each_value(map, rules)` | A map in which every value matches `rules` | `rules` is a matcher or a list of them, e.g. `integer(1)`. |
+| `array_contains(variants)` | A list that contains an element for each variant, in any position | V4 only. A variant is a value or a value with matchers inside. |
+| `not_empty(value)` | Anything but `null`, `""`, `[]` and `{}` | V4 only. The example must not be empty. |
+| `semver(value)` | A semantic version string | V4 only. |
+
+A V4 rule is also written into a V2 or V3 pact file, where a reader that only
+knows that version may ignore or reject it. Use a V4 pact with them.
 
 Matchers nest:
 

@@ -36,8 +36,11 @@ not a missing feature, unless the item says otherwise.
   Covered by acceptance tests.
 
 ### Matchers (`PactEx.Matchers`)
-- `like` (type), `each_like` (min type), `regex`, `each_key`, `integer`, `decimal`, `boolean`, `datetime`,
-  `include`.
+- `like` (type), `each_like` (min and max), `regex`, `each_key`, `integer`, `decimal`, `boolean`, `datetime`,
+  `include`, `number`, `equality`, `null`, `date`, `time`, `values`, `each_value`.
+- V4 rules: `array_contains`, `not_empty`, `semver`. pact_ffi writes them into a V2 or V3 pact file too,
+  where a reader that only knows that version may ignore or reject them.
+- `values` ignores the keys, but each value must equal the example value. Use `each_value` for a type or a pattern.
 
 ### Generators (`PactEx.Generators`)
 - `from_provider_state` (with `:data_type`), `mock_server_url`, `uuid` (all four formats), `random_int`,
@@ -61,9 +64,8 @@ not a missing feature, unless the item says otherwise.
 ## Not implemented
 
 ### Specification
-- Matcher helpers (the rule works as a raw map): `number`, `equality`, `null`, `date`, `time`, `content_type`,
-  `values`, `each_value`, `array_contains` (V4), `not_empty` (V4), `semver` (V4).
-- `each_like` has no `:max` (no `max_type` or `min_max_type`).
+- `content_type` matcher: it compares the bytes of a binary body with a MIME type, so it is not a matcher map.
+  Needs an option on binary bodies (`pactffi_with_binary_file`).
 - Several rules combined on one path (`combine: AND/OR`): no helper, untested as a raw map.
 - Status code matcher (V4): the response status accepts only an integer, so "any 2xx" cannot be expressed.
 - V4 interaction attributes: `pending`, `key`, comments and test name.
