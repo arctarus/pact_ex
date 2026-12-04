@@ -103,7 +103,7 @@ defmodule PactEx.Consumer.BodyCheckTest do
     end
 
     test "examples that are non-negative integers, or not numbers at all" do
-      for examples <- [0, 1, 3, 18_446_744_073_709_551_615, "3", nil, true, [1], %{"a" => 1}] do
+      for examples <- [0, 1, 3, 10_000, "3", nil, true, [1], %{"a" => 1}] do
         assert :ok =
                  xml(%{
                    "root" => %{
@@ -112,6 +112,113 @@ defmodule PactEx.Consumer.BodyCheckTest do
                    }
                  }),
                inspect(examples)
+      end
+    end
+
+    test "examples above the limit are rejected, and the message names the way out" do
+      desc = fn examples ->
+        %{"root" => %{"name" => "r", "children" => [%{"name" => "c", "examples" => examples}]}}
+      end
+
+      for examples <- [10_001, 1_000_000, 18_446_744_073_709_551_615] do
+        assert {:error, message} = xml(desc.(examples))
+
+        assert message =~
+                 ~s($.root.children[0]: "examples" is #{examples}, so pact_ffi builds #{examples} copies)
+
+        assert message =~ "above the limit of 10000"
+        assert message =~ "run out of memory"
+        assert message =~ "max_examples: #{examples}"
+      end
+    end
+
+    test "nested counts multiply, and the error names the inner child" do
+      nested = fn outer, inner ->
+        %{
+          "root" => %{
+            "name" => "r",
+            "children" => [
+              %{
+                "name" => "a",
+                "examples" => outer,
+                "children" => [%{"name" => "b", "examples" => inner}]
+              }
+            ]
+          }
+        }
+      end
+
+      assert :ok = xml(nested.(100, 100))
+      # pact_ffi builds the outer child once even with a count of 0.
+      assert :ok = xml(nested.(0, 10_000))
+      assert {:error, _} = xml(nested.(0, 10_001))
+
+      assert {:error, message} = xml(nested.(200, 200))
+      assert message =~ ~s($.root.children[0].children[0]: "examples" is 200)
+      assert message =~ "builds 40000 copies"
+      assert message =~ "max_examples: 40000"
+    end
+
+    test "the error does not suggest a max_examples above the largest u64" do
+      max_u64 = 18_446_744_073_709_551_615
+
+      desc = %{
+        "root" => %{
+          "name" => "r",
+          "children" => [
+            %{
+              "name" => "a",
+              "examples" => 4_294_967_296,
+              "children" => [%{"name" => "b", "examples" => 8_589_934_592}]
+            }
+          ]
+        }
+      }
+
+      assert {:error, message} = BodyCheck.validate(:xml, desc, max_u64)
+      assert message =~ "$.root.children[0].children[0]"
+      assert message =~ "above the limit"
+      refute message =~ "max_examples:"
+    end
+
+    test "a text node is appended once, so its count is not limited" do
+      text = %{"content" => "t", "examples" => 18_446_744_073_709_551_615}
+      assert :ok = xml(%{"root" => %{"name" => "r", "children" => [text]}})
+    end
+
+    test "the limit is a parameter, and applies to every child, also inside a matcher" do
+      deep = %{
+        "root" => %{
+          "name" => "r",
+          "children" => [
+            %{
+              "pact:matcher:type" => "type",
+              "value" => %{
+                "name" => "m",
+                "children" => [
+                  %{"name" => "c", "examples" => 51}
+                ]
+              }
+            }
+          ]
+        }
+      }
+
+      assert {:error, message} = BodyCheck.validate(:xml, deep, 50)
+      assert message =~ "$.root.children[0].value.children[0]"
+      assert message =~ "above the limit of 50"
+      assert :ok = BodyCheck.validate(:xml, deep, 51)
+      assert :ok = BodyCheck.validate(:xml, deep, 18_446_744_073_709_551_615)
+    end
+
+    test "max_examples!/1 accepts a positive u64 and raises on anything else" do
+      assert BodyCheck.max_examples!(1) == 1
+      assert BodyCheck.max_examples!(18_446_744_073_709_551_615) == 18_446_744_073_709_551_615
+
+      for bad <- [-1, 0, 1.5, "10", nil, 18_446_744_073_709_551_616] do
+        assert_raise ArgumentError, ~r/:max_examples must be an integer from 1 to/, fn ->
+          BodyCheck.max_examples!(bad)
+        end
       end
     end
 

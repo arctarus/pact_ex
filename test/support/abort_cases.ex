@@ -73,6 +73,37 @@ defmodule PactEx.AbortCases do
         @bad_description
       ),
       response.("dupkey.exs: atom and string keys", :invalid, [headers: hdr.(@xml)], colliding()),
+      # Found by the property test: pact_ffi builds this many copies of the child
+      # in memory and never finishes.
+      response.(
+        "examples.exs: 2^64 - 1 copies of a child",
+        :invalid,
+        [headers: hdr.(@xml)],
+        %{
+          "root" => %{
+            "name" => "r",
+            "children" => [%{"name" => "c", "examples" => 18_446_744_073_709_551_615}]
+          }
+        }
+      ),
+      # Each count is under the default limit, but pact_ffi builds 10^8 copies.
+      response.(
+        "examples.exs: 10 000 copies inside 10 000 copies",
+        :invalid,
+        [headers: hdr.(@xml)],
+        %{
+          "root" => %{
+            "name" => "r",
+            "children" => [
+              %{
+                "name" => "a",
+                "examples" => 10_000,
+                "children" => [%{"name" => "b", "examples" => 10_000}]
+              }
+            ]
+          }
+        }
+      ),
       response.(
         "ctparam.exs: explicit 'application/json; charset'",
         :invalid,
@@ -485,24 +516,30 @@ defmodule PactEx.AbortCases do
   """
   @spec run(String.t()) :: :ok
   def run(name) do
-    {:ok, _} = Application.ensure_all_started(:req)
     kase = Enum.find(all(), &(&1.name == name)) || raise "no abort case named #{inspect(name)}"
+    IO.puts("ABORT_CASE_RESULT " <> inspect(outcome(kase.build.())))
+  end
+
+  @doc """
+  Starts a mock server for `interaction` and sends it a request to `/x`.
+  Returns `:ok`, or `{:error, code}` when `PactEx` refused the interaction.
+  """
+  @spec outcome(PactEx.HTTP.Interaction.t()) :: :ok | {:error, integer()}
+  def outcome(interaction) do
+    {:ok, _} = Application.ensure_all_started(:req)
     pact = PactEx.new("abort-consumer", "abort-provider", pact_dir: System.tmp_dir!())
 
-    outcome =
-      case PactEx.Consumer.start_mock_server(pact, [kase.build.()]) do
-        {:ok, mock} ->
-          try do
-            _ = Req.request(url: mock.url <> "/x", decode_body: false, retry: false)
-            :ok
-          after
-            PactEx.MockServer.stop(mock)
-          end
+    case PactEx.Consumer.start_mock_server(pact, [interaction]) do
+      {:ok, mock} ->
+        try do
+          _ = Req.request(url: mock.url <> "/x", decode_body: false, retry: false)
+          :ok
+        after
+          PactEx.MockServer.stop(mock)
+        end
 
-        {:error, %PactEx.Error{code: code}} ->
-          {:error, code}
-      end
-
-    IO.puts("ABORT_CASE_RESULT " <> inspect(outcome))
+      {:error, %PactEx.Error{code: code}} ->
+        {:error, code}
+    end
   end
 end

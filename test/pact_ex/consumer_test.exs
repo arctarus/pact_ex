@@ -263,9 +263,11 @@ defmodule PactEx.ConsumerTest do
     test "rejects unknown options", %{pact: pact} do
       i = simple("opts", "/opts")
 
-      assert_raise ArgumentError, ~r/unknown keys \[:hots\].*\[:host, :port\]/, fn ->
-        Consumer.run(pact, [i], fn _ -> :ok end, bad(hots: 1))
-      end
+      assert_raise ArgumentError,
+                   ~r/unknown keys \[:hots\].*\[:host, :port, :max_examples\]/,
+                   fn ->
+                     Consumer.run(pact, [i], fn _ -> :ok end, bad(hots: 1))
+                   end
     end
 
     test "supports several interactions in one pact", %{pact: pact, tmp_dir: dir} do
@@ -1665,6 +1667,50 @@ defmodule PactEx.ConsumerTest do
       HTTP.interaction("xml body")
       |> HTTP.with_request(:post, "/xml", request_opts)
       |> HTTP.will_respond_with(200, response_opts)
+    end
+
+    test "an examples count above 10 000 is rejected, and max_examples raises the limit", %{
+      pact: pact
+    } do
+      description = %{
+        "root" => %{"name" => "r", "children" => [%{"name" => "c", "examples" => 10_001}]}
+      }
+
+      i = xml_interaction([], headers: %{"Content-Type" => "application/xml"}, body: description)
+
+      assert {:error, %PactEx.Error{code: -101, message: message}} =
+               Consumer.start_mock_server(pact, [i])
+
+      assert message =~ ~s("examples" is 10001, so pact_ffi builds 10001 copies)
+      assert message =~ "above the limit of 10000"
+      assert message =~ "max_examples: 10001"
+
+      assert {:error, %PactEx.Error{code: -101}} =
+               Consumer.start_mock_server(pact, [i], max_examples: 10_000)
+
+      assert {:ok, mock} = Consumer.start_mock_server(pact, [i], max_examples: 10_001)
+      assert :ok = PactEx.MockServer.stop(mock)
+    end
+
+    test "the largest examples count never reaches pact_ffi", %{pact: pact} do
+      description = %{
+        "root" => %{
+          "name" => "r",
+          "children" => [%{"name" => "c", "examples" => 18_446_744_073_709_551_615}]
+        }
+      }
+
+      i = xml_interaction([], headers: %{"Content-Type" => "application/xml"}, body: description)
+
+      assert {:error, %PactEx.Error{code: -101}} = Consumer.start_mock_server(pact, [i])
+    end
+
+    test "max_examples must be an integer from 1 to 2^64 - 1", %{pact: pact} do
+      for bad <- [-1, 0, 1.5, "10", nil, 18_446_744_073_709_551_616] do
+        assert_raise ArgumentError, ~r/:max_examples must be an integer/, fn ->
+          Consumer.start_mock_server(pact, [], max_examples: bad)
+        end
+      end
     end
 
     test "a map that is not an XML description is rejected, by header or explicit type", %{

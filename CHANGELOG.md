@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The copies pact_ffi builds of one XML element are limited to 10 000 by
+  default. pact_ffi builds an element `"examples"` times in memory and the
+  counts of nested children multiply, so a count that fits a u64 (up to
+  18446744073709551615), or a few nested counts, never finished and used all
+  the memory of the machine. More copies now return a `-101` error that names
+  `max_examples`, the new option of `PactEx.Consumer.start_mock_server/3` and
+  `run/4` that raises the limit. Message contents use the default and cannot
+  raise it.
 - Generators: `PactEx.Generators` makes a new value on each call. It has
   `from_provider_state/3` (the verifier takes the value, such as an id, from
   the `{:ok, map}` of the state handler), `uuid/1`, the `random_*` helpers,
