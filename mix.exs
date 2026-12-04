@@ -68,6 +68,7 @@ defmodule PactEx.MixProject do
       {:protobuf, "~> 0.17", only: :test},
       {:absinthe, "~> 1.7", only: :test},
       {:mint, "~> 1.9", only: [:dev, :test]},
+      {:stream_data, "~> 1.4", only: [:dev, :test]},
       {:ex_doc, ">= 0.0.0", only: :dev, runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
