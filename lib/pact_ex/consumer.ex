@@ -73,9 +73,13 @@ defmodule PactEx.Consumer do
     * PactEx does not check two things in these descriptions, because pact_ffi
       accepts them. A matcher that pact_ffi cannot build, such as `regex`
       without a `"regex"` key, becomes `null`, and a form body drops it
-      without a word. And a very large `"examples"` count in an XML element
-      makes `with_body` slow or run out of memory. Build matchers with
-      `PactEx.Matchers`, which always gives valid ones.
+      without a word. Build matchers with `PactEx.Matchers`, which always give
+      valid ones.
+    * An `"examples"` count in an XML element must be at most 10 000, or the
+      `:max_examples` option of `start_mock_server/3` and `run/4`. pact_ffi
+      builds that many copies of the element in memory, so a huge count makes it
+      run out of memory and hangs the VM. Larger counts return a `-101` error that
+      says so. Message contents use the default limit and cannot raise it.
     * Every JSON PactEx writes is decoded again and an object that repeats a
       key is an error at any depth, for every content type. That covers
       `%{a: 1, "a" => 2}`, structs that encode to a repeated key, and matcher
@@ -89,7 +93,7 @@ defmodule PactEx.Consumer do
   an existing file, so several runs can add interactions to the same pact.
   """
 
-  alias PactEx.Consumer.Apply
+  alias PactEx.Consumer.{Apply, BodyCheck}
   alias PactEx.{Error, MismatchError, MockServer, Native, Pact, Plugin, Result}
   alias PactEx.HTTP.Interaction
 
@@ -171,25 +175,39 @@ defmodule PactEx.Consumer do
     * `:host` - address to bind. Defaults to `"127.0.0.1"`.
     * `:port` - port to bind, from 0 to 65535. Defaults to `0`, which lets the
       OS pick a free port.
+    * `:max_examples` - the most times an XML child may repeat itself, that is,
+      the largest `"examples"` count PactEx accepts in an XML description.
+      Defaults to `10_000`. pact_ffi builds that many copies of the element in
+      memory (about 270 MB per million), so a large count can exhaust the memory
+      of the VM. Raise it only when you need to, and not past what your machine
+      can hold. From 0 to 18446744073709551615.
 
   Returns `{:error, %PactEx.Error{}}` if an interaction is invalid (for
   example, it has no request or a value of an unsupported type), if an argument
   contains a NUL byte, if a plugin cannot be loaded, or if the server cannot
   bind. A missing response defaults to status 200.
 
-  Raises `ArgumentError` on unknown options, a port out of range, or a NUL
-  byte in the consumer, provider or an interaction description.
+  Raises `ArgumentError` on unknown options, a port out of range, an invalid
+  `:max_examples`, or a NUL byte in the consumer, provider or an interaction
+  description.
   """
   @spec start_mock_server(Pact.t(), [Interaction.t()], keyword()) ::
           {:ok, MockServer.t()} | {:error, Error.t()}
   def start_mock_server(%Pact{} = pact, interactions, opts \\ []) when is_list(interactions) do
-    opts = Keyword.validate!(opts, host: "127.0.0.1", port: 0)
+    opts =
+      Keyword.validate!(opts,
+        host: "127.0.0.1",
+        port: 0,
+        max_examples: BodyCheck.default_max_examples()
+      )
+
     host = Keyword.fetch!(opts, :host)
     port = Keyword.fetch!(opts, :port)
+    max_examples = opts |> Keyword.fetch!(:max_examples) |> BodyCheck.max_examples!()
 
     plugin_contents? = Enum.any?(interactions, &Apply.plugin_contents?/1)
 
-    with :ok <- validate_all(interactions),
+    with :ok <- validate_all(interactions, max_examples),
          :ok <-
            Apply.check_plugins_declared(
              plugin_contents?,
@@ -204,7 +222,7 @@ defmodule PactEx.Consumer do
       # Once the pact exists, every way out except `{:ok, mock}` unloads the
       # plugins. `MockServer.stop/1` does it for the `{:ok, mock}` case.
       try do
-        build(pact, pact_ref, interactions, host, port)
+        build(pact, pact_ref, interactions, host, port, max_examples)
       catch
         kind, reason ->
           stacktrace = __STACKTRACE__
@@ -221,12 +239,12 @@ defmodule PactEx.Consumer do
     end
   end
 
-  defp build(pact, pact_ref, interactions, host, port) do
+  defp build(pact, pact_ref, interactions, host, port, max_examples) do
     # The specification comes first, as in the message runners, so that nothing
     # starts a plugin process before the pact is set up.
     with :ok <- Apply.native(Native.with_specification(pact_ref, pact.spec)),
          :ok <- Plugin.load_all(pact_ref, pact),
-         :ok <- apply_all(pact_ref, interactions),
+         :ok <- apply_all(pact_ref, interactions, max_examples),
          {:ok, bound_port} <-
            Apply.native(Native.create_mock_server(pact_ref, host, port, "http", nil)) do
       {:ok,
@@ -275,9 +293,10 @@ defmodule PactEx.Consumer do
 
   def verdict(false, mismatches), do: {:error, %MismatchError{mismatches: mismatches}}
 
-  defp validate_all(interactions), do: Result.each_ok(interactions, &Apply.validate/1)
+  defp validate_all(interactions, max_examples),
+    do: Result.each_ok(interactions, &Apply.validate(&1, max_examples))
 
-  defp apply_all(pact_ref, interactions) do
-    Result.each_ok(interactions, &Apply.interaction(pact_ref, &1))
+  defp apply_all(pact_ref, interactions, max_examples) do
+    Result.each_ok(interactions, &Apply.interaction(pact_ref, &1, max_examples))
   end
 end

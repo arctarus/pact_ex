@@ -198,7 +198,10 @@ An XML description is a map with a `"root"` element. An element is
 `%{"name" => ..., "attributes" => %{...}, "children" => [...]}`. A child is an
 element, a text node `%{"content" => "text"}`, or a matcher element
 `%{"pact:matcher:type" => "type", "value" => element}`. Any child can have an
-`"examples"` count that is an integer from 0 up. A form description is a map of
+`"examples"` count, an integer from 0 to 10 000: pact_ffi builds that many copies
+of the child in memory, so a huge count runs it out of memory. Pass
+`max_examples: n` to `PactEx.Consumer.run/4` or `start_mock_server/3` to raise the
+limit. A form description is a map of
 strings, numbers, matchers with such a value, and lists of them. pact_ffi drops
 nested maps, booleans, `nil` and keys that start with `"pact:"` from a form body,
 so they return an error.

@@ -73,6 +73,19 @@ defmodule PactEx.AbortCases do
         @bad_description
       ),
       response.("dupkey.exs: atom and string keys", :invalid, [headers: hdr.(@xml)], colliding()),
+      # Found by the property test: pact_ffi builds this many copies of the child
+      # in memory and never finishes.
+      response.(
+        "examples.exs: 2^64 - 1 copies of a child",
+        :invalid,
+        [headers: hdr.(@xml)],
+        %{
+          "root" => %{
+            "name" => "r",
+            "children" => [%{"name" => "c", "examples" => 18_446_744_073_709_551_615}]
+          }
+        }
+      ),
       response.(
         "ctparam.exs: explicit 'application/json; charset'",
         :invalid,

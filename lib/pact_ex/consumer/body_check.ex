@@ -26,6 +26,29 @@ defmodule PactEx.Consumer.BodyCheck do
   @matcher_key "pact:matcher:type"
   @max_u64 18_446_744_073_709_551_615
 
+  # pact_ffi repeats an XML child "examples" times, in memory (about 270 MB per
+  # million copies with pact_ffi 0.5.12), so an integer that fits a u64 can
+  # still exhaust the memory of the VM. 10 000 is far above any real contract.
+  @default_max_examples 10_000
+
+  @doc "The default limit of an XML child's `\"examples\"` count."
+  @spec default_max_examples() :: pos_integer()
+  def default_max_examples, do: @default_max_examples
+
+  @doc """
+  Returns `max_examples` when it is an integer pact_ffi can read as a count (a
+  u64), and raises `ArgumentError` otherwise.
+  """
+  @spec max_examples!(term()) :: non_neg_integer()
+  def max_examples!(max_examples)
+      when is_integer(max_examples) and max_examples >= 0 and max_examples <= @max_u64,
+      do: max_examples
+
+  def max_examples!(other) do
+    raise ArgumentError,
+          "option :max_examples must be an integer from 0 to #{@max_u64}, got: #{inspect(other)}"
+  end
+
   @doc """
   Checks a body that pact_ffi reads as a description, before it reaches
   `with_body`. `kind` is `:xml` or `:form`, `text` is the exact string handed
@@ -49,10 +72,11 @@ defmodule PactEx.Consumer.BodyCheck do
   The parse in step 2 is done by serde_json itself (`Native.json_text_shape/1`)
   and the sniffing by pact_models (`Native.detect_json/1`), not by Elixir code.
   """
-  @spec check(:xml | :form, String.t(), :encoded | :text) :: :ok | {:error, String.t()}
-  def check(kind, text, origin) do
+  @spec check(:xml | :form, String.t(), :encoded | :text, non_neg_integer()) ::
+          :ok | {:error, String.t()}
+  def check(kind, text, origin, max_examples \\ @default_max_examples) do
     if Native.detect_json(text) do
-      check_description(kind, text)
+      check_description(kind, text, max_examples)
     else
       case origin do
         :text -> :ok
@@ -61,7 +85,7 @@ defmodule PactEx.Consumer.BodyCheck do
     end
   end
 
-  defp check_description(kind, text) do
+  defp check_description(kind, text, max_examples) do
     case Native.json_text_shape(text) do
       {:object, rendered} ->
         # `decode(text)` finds repeated keys, which serde_json hides. The
@@ -69,7 +93,7 @@ defmodule PactEx.Consumer.BodyCheck do
         # such as -0 or 2^64 are what pact_ffi reads.
         with {:ok, _decoded} <- decode(text),
              {:ok, decoded} <- decode(rendered),
-             do: validate(kind, decoded)
+             do: validate(kind, decoded, max_examples)
 
       :other ->
         {:error, "the JSON is not an object, so pact_ffi would build an empty body"}
@@ -163,21 +187,25 @@ defmodule PactEx.Consumer.BodyCheck do
 
   @doc """
   Checks the decoded JSON `body` for `kind`. Returns `{:error, reason}` with a
-  message that names the path of the first problem.
+  message that names the path of the first problem. An XML child may repeat
+  itself at most `max_examples` times (its `"examples"` count).
   """
-  @spec validate(:xml | :form | :other, term()) :: :ok | {:error, String.t()}
-  def validate(:xml, %{"root" => root}) when is_map(root), do: node(root, "$.root", :root)
+  @spec validate(:xml | :form | :other, term(), non_neg_integer()) :: :ok | {:error, String.t()}
+  def validate(kind, body, max_examples \\ @default_max_examples)
 
-  def validate(:xml, %{"root" => _}),
+  def validate(:xml, %{"root" => root}, max_examples) when is_map(root),
+    do: node(root, "$.root", :root, max_examples)
+
+  def validate(:xml, %{"root" => _}, _max_examples),
     do: {:error, ~s(the "root" key must be a map describing the root element)}
 
-  def validate(:xml, body) when is_map(body),
+  def validate(:xml, body, _max_examples) when is_map(body),
     do: {:error, ~s(the map has no "root" key, so pact_ffi would build an empty document)}
 
-  def validate(:xml, _body),
+  def validate(:xml, _body, _max_examples),
     do: {:error, ~s(an XML description must be a map with a "root" key, not a list)}
 
-  def validate(:form, body) when is_map(body) do
+  def validate(:form, body, _max_examples) when is_map(body) do
     Enum.reduce_while(body, :ok, fn {key, value}, :ok ->
       case form_field(key, value) do
         :ok -> {:cont, :ok}
@@ -186,32 +214,44 @@ defmodule PactEx.Consumer.BodyCheck do
     end)
   end
 
-  def validate(:form, _body),
+  def validate(:form, _body, _max_examples),
     do: {:error, "a form description must be a map, so pact_ffi would build an empty body"}
 
-  def validate(:other, _body), do: :ok
+  def validate(:other, _body, _max_examples), do: :ok
 
   # -- XML (xml.rs `create_element_from_json`) --------------------------------
 
-  defp node(object, path, position) do
-    with :ok <- examples(object, path, position), do: shape(object, path, position)
+  defp node(object, path, position, max_examples) do
+    with :ok <- examples(object, path, position, max_examples),
+         do: shape(object, path, position, max_examples)
   end
 
   # xml.rs:200-ish: `Number(val) => val.as_u64().unwrap()`, for every child.
-  defp examples(%{"examples" => n}, _path, :child) when is_integer(n) and n in 0..@max_u64,
-    do: :ok
+  # pact_ffi then builds that many copies of the child, in memory.
+  defp examples(%{"examples" => n}, _path, :child, max_examples)
+       when is_integer(n) and n >= 0 and n <= max_examples and n <= @max_u64,
+       do: :ok
 
-  defp examples(%{"examples" => n}, path, :child) when is_number(n),
+  defp examples(%{"examples" => n}, path, :child, max_examples)
+       when is_integer(n) and n > max_examples and n <= @max_u64 do
+    {:error,
+     ~s(#{path}: "examples" is #{n}, above the limit of #{max_examples}. pact_ffi builds ) <>
+       "that many copies of the element in memory, and a large count can make it run out " <>
+       "of memory (about 270 MB per million copies). If you need more, pass " <>
+       "`max_examples: #{n}` to PactEx.Consumer.run/4 or start_mock_server/3"}
+  end
+
+  defp examples(%{"examples" => n}, path, :child, _max_examples) when is_number(n),
     do: {:error, ~s(#{path}: "examples" must be an integer from 0 to #{@max_u64}, got #{n})}
 
-  defp examples(_object, _path, _position), do: :ok
+  defp examples(_object, _path, _position, _max_examples), do: :ok
 
   # The order of the clauses is the order of the checks in pact_ffi: matcher
   # first, then text, then named element.
-  defp shape(%{@matcher_key => _} = object, path, _position) do
+  defp shape(%{@matcher_key => _} = object, path, _position, max_examples) do
     case Map.fetch(object, "value") do
       {:ok, %{"name" => _} = value} ->
-        element(value, path <> ".value")
+        element(value, path <> ".value", max_examples)
 
       {:ok, %{}} ->
         {:error, ~s(#{path}.value: a matcher element needs a "name")}
@@ -224,22 +264,24 @@ defmodule PactEx.Consumer.BodyCheck do
     end
   end
 
-  defp shape(%{"content" => _}, path, :root),
+  defp shape(%{"content" => _}, path, :root, _max_examples),
     do:
       {:error, "#{path}: the root cannot be a text node, pact_ffi would build an empty document"}
 
-  defp shape(%{"content" => _}, _path, :child), do: :ok
-  defp shape(%{"name" => _} = object, path, _position), do: element(object, path)
+  defp shape(%{"content" => _}, _path, :child, _max_examples), do: :ok
 
-  defp shape(_object, path, _position) do
+  defp shape(%{"name" => _} = object, path, _position, max_examples),
+    do: element(object, path, max_examples)
+
+  defp shape(_object, path, _position, _max_examples) do
     {:error,
      ~s|#{path}: not an element {"name": ...}, a text node {"content": ...} | <>
        ~s|or a matcher element {"#{@matcher_key}": ..., "value": {"name": ...}}|}
   end
 
-  defp element(object, path) do
+  defp element(object, path, max_examples) do
     with :ok <- attributes(Map.get(object, "attributes"), path <> ".attributes") do
-      children(Map.fetch(object, "children"), path <> ".children")
+      children(Map.fetch(object, "children"), path <> ".children", max_examples)
     end
   end
 
@@ -259,14 +301,14 @@ defmodule PactEx.Consumer.BodyCheck do
 
   # xml.rs: "children" that is present but not an array, or a child that is
   # not an object, is a `panic!`. That includes `"children": null`.
-  defp children(:error, _path), do: :ok
+  defp children(:error, _path, _max_examples), do: :ok
 
-  defp children({:ok, children}, path) when is_list(children) do
+  defp children({:ok, children}, path, max_examples) when is_list(children) do
     children
     |> Enum.with_index()
     |> Enum.reduce_while(:ok, fn
       {child, index}, :ok when is_map(child) ->
-        case node(child, "#{path}[#{index}]", :child) do
+        case node(child, "#{path}[#{index}]", :child, max_examples) do
           :ok -> {:cont, :ok}
           {:error, _} = error -> {:halt, error}
         end
@@ -276,7 +318,8 @@ defmodule PactEx.Consumer.BodyCheck do
     end)
   end
 
-  defp children({:ok, _other}, path), do: {:error, "#{path}: must be a list of maps"}
+  defp children({:ok, _other}, path, _max_examples),
+    do: {:error, "#{path}: must be a list of maps"}
 
   # -- Form (form_urlencoded.rs `convert_json_value_to_query_params`) ---------
 

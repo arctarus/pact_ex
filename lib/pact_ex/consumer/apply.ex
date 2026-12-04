@@ -62,30 +62,36 @@ defmodule PactEx.Consumer.Apply do
   @doc """
   Checks that `interaction` can be applied, without calling the native library.
   """
-  @spec validate(Interaction.t()) :: :ok | {:error, Error.t()}
-  def validate(%Interaction{request: nil, description: description}) do
+  @spec validate(Interaction.t(), non_neg_integer()) :: :ok | {:error, Error.t()}
+  def validate(interaction, max_examples \\ BodyCheck.default_max_examples())
+
+  def validate(%Interaction{request: nil, description: description}, _max_examples) do
     {:error,
      invalid(
        "interaction #{inspect(description)} has no request, call PactEx.HTTP.with_request/4 first"
      )}
   end
 
-  def validate(%Interaction{} = interaction) do
-    with {:ok, _request, _response} <- plan(interaction), do: :ok
+  def validate(%Interaction{} = interaction, max_examples) do
+    with {:ok, _request, _response} <- plan(interaction, max_examples), do: :ok
   end
 
   @doc """
   Applies `interaction` to the pact handle `pact_ref`.
 
-  A missing response defaults to status 200.
+  A missing response defaults to status 200. `max_examples` is the most times
+  an XML child may repeat itself (see `PactEx.Consumer.start_mock_server/3`).
   """
-  @spec interaction(reference(), Interaction.t()) :: :ok | {:error, Error.t()}
-  def interaction(_pact_ref, %Interaction{request: nil} = interaction) do
-    validate(interaction)
+  @spec interaction(reference(), Interaction.t(), non_neg_integer()) ::
+          :ok | {:error, Error.t()}
+  def interaction(pact_ref, interaction, max_examples \\ BodyCheck.default_max_examples())
+
+  def interaction(_pact_ref, %Interaction{request: nil} = interaction, max_examples) do
+    validate(interaction, max_examples)
   end
 
-  def interaction(pact_ref, %Interaction{} = interaction) do
-    with {:ok, request_plan, response_plan} <- plan(interaction) do
+  def interaction(pact_ref, %Interaction{} = interaction, max_examples) do
+    with {:ok, request_plan, response_plan} <- plan(interaction, max_examples) do
       handle = Native.new_interaction(pact_ref, interaction.description)
       response = interaction.response || %Response{status: 200}
 
@@ -103,14 +109,20 @@ defmodule PactEx.Consumer.Apply do
   candidate (`nil` or a string). `label` names the body in error messages and
   `entry_point` is the `function` of the `-101` errors.
   """
-  @spec plan_body(term(), String.t() | nil, String.t(), String.t()) ::
+  @spec plan_body(term(), String.t() | nil, String.t(), String.t(), non_neg_integer()) ::
           {:ok, nil | {:text, String.t(), String.t()} | {:binary, String.t(), binary()}}
           | {:error, Error.t()}
-  def plan_body(body, content_type, label, entry_point) do
+  def plan_body(
+        body,
+        content_type,
+        label,
+        entry_point,
+        max_examples \\ BodyCheck.default_max_examples()
+      ) do
     result =
       if supported_body?(body) do
         with {:ok, {_source, planned}} <-
-               plan_contents(body, [{:explicit, content_type}], label),
+               plan_contents(body, [{:explicit, content_type}], label, max_examples),
              do: {:ok, planned}
       else
         {:error,
@@ -212,26 +224,33 @@ defmodule PactEx.Consumer.Apply do
 
   # -- Plan: headers and body of each part, decided before any native call ----
 
-  defp plan(%Interaction{description: description} = interaction) do
+  defp plan(%Interaction{description: description} = interaction, max_examples) do
     response = interaction.response || %Response{status: 200}
 
     with :ok <-
            check_params(interaction.request.query, "request query parameter", description),
-         {:ok, request_plan} <- plan_part(:request, description, interaction.request),
-         {:ok, response_plan} <- plan_part(:response, description, response) do
+         {:ok, request_plan} <-
+           plan_part(:request, description, interaction.request, max_examples),
+         {:ok, response_plan} <- plan_part(:response, description, response, max_examples) do
       {:ok, request_plan, response_plan}
     end
   end
 
-  defp plan_part(part, description, struct) do
+  defp plan_part(part, description, struct, max_examples) do
     with {:ok, headers} <- canonical_headers(struct.headers, "#{part} header"),
          :ok <- check_params(headers, "#{part} header", description),
          :ok <- check_content_type_header(headers, part, description) do
-      plan_part_body(part, description, struct, headers)
+      plan_part_body(part, description, struct, headers, max_examples)
     end
   end
 
-  defp plan_part_body(part, description, %{body: %PluginContents{} = body} = struct, headers) do
+  defp plan_part_body(
+         part,
+         description,
+         %{body: %PluginContents{} = body} = struct,
+         headers,
+         _max_examples
+       ) do
     label = "#{part} body of interaction #{inspect(description)}"
     candidates = [struct.content_type, header_candidate(headers)]
 
@@ -241,12 +260,12 @@ defmodule PactEx.Consumer.Apply do
     end
   end
 
-  defp plan_part_body(part, description, %{body: body} = struct, headers) do
+  defp plan_part_body(part, description, %{body: body} = struct, headers, max_examples) do
     if supported_body?(body) do
       label = "#{part} body of interaction #{inspect(description)}"
       candidates = [{:explicit, struct.content_type}, {:header, header_candidate(headers)}]
 
-      with {:ok, {source, planned}} <- plan_contents(body, candidates, label) do
+      with {:ok, {source, planned}} <- plan_contents(body, candidates, label, max_examples) do
         {:ok, %{headers: typed_headers(headers, source, planned), body: planned}}
       end
     else
@@ -300,20 +319,21 @@ defmodule PactEx.Consumer.Apply do
   # type. Returns the source of the chosen type and the planned body (`nil`,
   # `{:text, type, text}` or `{:binary, type, binary}`). `label` names the
   # body in error messages.
-  defp plan_contents(nil, _candidates, _label), do: {:ok, {:default, nil}}
+  defp plan_contents(nil, _candidates, _label, _max_examples), do: {:ok, {:default, nil}}
 
-  defp plan_contents(body, candidates, label) when is_map(body) or is_list(body) do
+  defp plan_contents(body, candidates, label, max_examples)
+       when is_map(body) or is_list(body) do
     with {:ok, json, _decoded} <- encode_decoded(body, label),
          {:ok, {source, type, kind}} <- choose_type(candidates, "application/json"),
-         :ok <- check_body(kind, json, :encoded, label) do
+         :ok <- check_body(kind, json, :encoded, label, max_examples) do
       {:ok, {source, {:text, type, json}}}
     end
   end
 
-  defp plan_contents(body, candidates, label) when is_binary(body) do
+  defp plan_contents(body, candidates, label, max_examples) when is_binary(body) do
     if String.valid?(body) and not String.contains?(body, <<0>>) do
       with {:ok, {source, type, kind}} <- choose_type(candidates, "text/plain"),
-           :ok <- check_body(kind, body, :text, label) do
+           :ok <- check_body(kind, body, :text, label, max_examples) do
         {:ok, {source, {:text, type, body}}}
       end
     else
@@ -484,8 +504,8 @@ defmodule PactEx.Consumer.Apply do
 
   defp display_name(name), do: name
 
-  defp check_body(kind, text, origin, label) when kind in [:xml, :form] do
-    case BodyCheck.check(kind, text, origin) do
+  defp check_body(kind, text, origin, label, max_examples) when kind in [:xml, :form] do
+    case BodyCheck.check(kind, text, origin, max_examples) do
       :ok ->
         :ok
 
@@ -500,7 +520,7 @@ defmodule PactEx.Consumer.Apply do
     end
   end
 
-  defp check_body(_kind, _text, _origin, _label), do: :ok
+  defp check_body(_kind, _text, _origin, _label, _max_examples), do: :ok
 
   # The canonical content type of a body: the first candidate, trimmed, that
   # pact_models can parse. A candidate with a NUL byte is taken as it is, so
