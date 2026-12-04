@@ -86,6 +86,24 @@ defmodule PactEx.AbortCases do
           }
         }
       ),
+      # Each count is under the default limit, but pact_ffi builds 10^8 copies.
+      response.(
+        "examples.exs: 10 000 copies inside 10 000 copies",
+        :invalid,
+        [headers: hdr.(@xml)],
+        %{
+          "root" => %{
+            "name" => "r",
+            "children" => [
+              %{
+                "name" => "a",
+                "examples" => 10_000,
+                "children" => [%{"name" => "b", "examples" => 10_000}]
+              }
+            ]
+          }
+        }
+      ),
       response.(
         "ctparam.exs: explicit 'application/json; charset'",
         :invalid,

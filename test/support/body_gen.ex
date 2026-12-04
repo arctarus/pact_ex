@@ -62,7 +62,8 @@ defmodule PactEx.BodyGen do
       constant(nil),
       boolean(),
       integer(),
-      member_of([-1, 18_446_744_073_709_551_615, 18_446_744_073_709_551_616]),
+      # 10_000 is the default limit of copies, so nested counts go past it.
+      member_of([-1, 10_000, 18_446_744_073_709_551_615, 18_446_744_073_709_551_616]),
       float(),
       string(:printable, max_length: 6)
     ])

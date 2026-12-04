@@ -1681,7 +1681,8 @@ defmodule PactEx.ConsumerTest do
       assert {:error, %PactEx.Error{code: -101, message: message}} =
                Consumer.start_mock_server(pact, [i])
 
-      assert message =~ ~s("examples" is 10001, above the limit of 10000)
+      assert message =~ ~s("examples" is 10001, so pact_ffi builds 10001 copies)
+      assert message =~ "above the limit of 10000"
       assert message =~ "max_examples: 10001"
 
       assert {:error, %PactEx.Error{code: -101}} =
@@ -1704,8 +1705,8 @@ defmodule PactEx.ConsumerTest do
       assert {:error, %PactEx.Error{code: -101}} = Consumer.start_mock_server(pact, [i])
     end
 
-    test "max_examples must be an integer from 0 to 2^64 - 1", %{pact: pact} do
-      for bad <- [-1, 1.5, "10", nil, 18_446_744_073_709_551_616] do
+    test "max_examples must be an integer from 1 to 2^64 - 1", %{pact: pact} do
+      for bad <- [-1, 0, 1.5, "10", nil, 18_446_744_073_709_551_616] do
         assert_raise ArgumentError, ~r/:max_examples must be an integer/, fn ->
           Consumer.start_mock_server(pact, [], max_examples: bad)
         end

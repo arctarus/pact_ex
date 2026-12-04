@@ -62,7 +62,7 @@ defmodule PactEx.Consumer.Apply do
   @doc """
   Checks that `interaction` can be applied, without calling the native library.
   """
-  @spec validate(Interaction.t(), non_neg_integer()) :: :ok | {:error, Error.t()}
+  @spec validate(Interaction.t(), pos_integer()) :: :ok | {:error, Error.t()}
   def validate(interaction, max_examples \\ BodyCheck.default_max_examples())
 
   def validate(%Interaction{request: nil, description: description}, _max_examples) do
@@ -79,10 +79,10 @@ defmodule PactEx.Consumer.Apply do
   @doc """
   Applies `interaction` to the pact handle `pact_ref`.
 
-  A missing response defaults to status 200. `max_examples` is the most times
-  an XML child may repeat itself (see `PactEx.Consumer.start_mock_server/3`).
+  A missing response defaults to status 200. `max_examples` is the most copies
+  pact_ffi may build of one XML element (see `PactEx.Consumer.start_mock_server/3`).
   """
-  @spec interaction(reference(), Interaction.t(), non_neg_integer()) ::
+  @spec interaction(reference(), Interaction.t(), pos_integer()) ::
           :ok | {:error, Error.t()}
   def interaction(pact_ref, interaction, max_examples \\ BodyCheck.default_max_examples())
 
@@ -109,7 +109,7 @@ defmodule PactEx.Consumer.Apply do
   candidate (`nil` or a string). `label` names the body in error messages and
   `entry_point` is the `function` of the `-101` errors.
   """
-  @spec plan_body(term(), String.t() | nil, String.t(), String.t(), non_neg_integer()) ::
+  @spec plan_body(term(), String.t() | nil, String.t(), String.t(), pos_integer()) ::
           {:ok, nil | {:text, String.t(), String.t()} | {:binary, String.t(), binary()}}
           | {:error, Error.t()}
   def plan_body(

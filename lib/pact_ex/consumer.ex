@@ -75,11 +75,13 @@ defmodule PactEx.Consumer do
       without a `"regex"` key, becomes `null`, and a form body drops it
       without a word. Build matchers with `PactEx.Matchers`, which always give
       valid ones.
-    * An `"examples"` count in an XML element must be at most 10 000, or the
-      `:max_examples` option of `start_mock_server/3` and `run/4`. pact_ffi
-      builds that many copies of the element in memory, so a huge count makes it
-      run out of memory and hangs the VM. Larger counts return a `-101` error that
-      says so. Message contents use the default limit and cannot raise it.
+    * pact_ffi builds an XML child `"examples"` times in memory, and the counts
+      of nested children multiply: 100 inside 100 is 10 000 copies of the
+      inner element. A huge total makes it run out of memory and hangs the VM,
+      so the copies of one element must be at most 10 000, or the
+      `:max_examples` option of `start_mock_server/3` and `run/4`. More return
+      a `-101` error that says so. Message contents use the default limit and
+      cannot raise it.
     * Every JSON PactEx writes is decoded again and an object that repeats a
       key is an error at any depth, for every content type. That covers
       `%{a: 1, "a" => 2}`, structs that encode to a repeated key, and matcher
@@ -175,12 +177,12 @@ defmodule PactEx.Consumer do
     * `:host` - address to bind. Defaults to `"127.0.0.1"`.
     * `:port` - port to bind, from 0 to 65535. Defaults to `0`, which lets the
       OS pick a free port.
-    * `:max_examples` - the most times an XML child may repeat itself, that is,
-      the largest `"examples"` count PactEx accepts in an XML description.
-      Defaults to `10_000`. pact_ffi builds that many copies of the element in
-      memory (about 270 MB per million), so a large count can exhaust the memory
-      of the VM. Raise it only when you need to, and not past what your machine
-      can hold. From 0 to 18446744073709551615.
+    * `:max_examples` - the most copies pact_ffi may build of one element of an
+      XML description: its `"examples"` count times the counts of the elements
+      around it. Defaults to `10_000`. pact_ffi builds the copies in memory
+      (about 270 MB per million), so a large count can exhaust the memory of
+      the VM. Raise it only when you need to, and not past what your machine
+      can hold. From 1 to 18446744073709551615.
 
   Returns `{:error, %PactEx.Error{}}` if an interaction is invalid (for
   example, it has no request or a value of an unsupported type), if an argument
